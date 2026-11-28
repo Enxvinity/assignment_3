@@ -1,98 +1,122 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { ActivityIndicator, FlatList, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import AppButton from "@/components/AppButton";
+import ApplicationRow from "@/components/ApplicationRow";
+import EmptyState from "@/components/EmptyState";
+import FilterBar from "@/components/FilterBar";
+import SummaryBar from "@/components/SummaryBar";
+import type { StatusFilter } from "@/constants/statuses";
+import { useApplications } from "@/context/ApplicationsContext";
+import { useTheme } from "@/context/ThemeContext";
+import { sortNewestFirst } from "@/utils/applications";
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
+const HomeScreen = () => {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { colours } = useTheme();
+  const { applications, isLoading } = useApplications();
+  const [filter, setFilter] = useState<StatusFilter>("All");
+
+  if (isLoading) {
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <View style={[styles.centred, { backgroundColor: colours.background }]}>
+        <ActivityIndicator size="large" color={colours.accent} />
+      </View>
     );
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+
+  const visible = sortNewestFirst(
+    filter === "All"
+      ? applications
+      : applications.filter((item) => item.status === filter),
   );
-}
 
-export default function HomeScreen() {
+  // Two different empty screens: nothing saved yet, or a filter that matches
+  // nothing. Each one tells the person what to do next.
+  const emptyState =
+    applications.length === 0 ? (
+      <EmptyState
+        title="No applications yet"
+        message="Applications you add show up here, newest first. Tap Add application to record your first one."
+      />
+    ) : (
+      <EmptyState
+        title={`No ${filter} applications`}
+        message={`None of your applications are marked ${filter} right now. Choose another filter to see the rest.`}
+      />
+    );
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
+    <View style={[styles.screen, { backgroundColor: colours.background }]}>
+      <FlatList
+        data={visible}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <SummaryBar applications={applications} />
+            <FilterBar value={filter} onChange={setFilter} />
+          </View>
+        }
+        ListEmptyComponent={emptyState}
+        renderItem={({ item }) => (
+          <ApplicationRow
+            application={item}
+            onPress={() =>
+              router.push({
+                pathname: "/application/[id]",
+                params: { id: item.id },
+              })
+            }
           />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+        )}
+      />
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+      {/* Outside the list so Add stays reachable however long it gets. */}
+      <View
+        style={[
+          styles.footer,
+          {
+            backgroundColor: colours.card,
+            borderTopColor: colours.border,
+            paddingBottom: insets.bottom + 12,
+          },
+        ]}
+      >
+        <AppButton
+          label="Add application"
+          onPress={() => router.push("/application/new")}
+        />
+      </View>
+    </View>
   );
-}
+};
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
   },
-  safeArea: {
+  centred: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+  list: {
+    padding: 16,
+    gap: 12,
   },
-  title: {
-    textAlign: 'center',
+  header: {
+    gap: 12,
+    marginBottom: 4,
   },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  footer: {
+    paddingTop: 12,
+    paddingHorizontal: 16,
+    borderTopWidth: 1,
   },
 });
+
+export default HomeScreen;
