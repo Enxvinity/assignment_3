@@ -41,3 +41,11 @@ example
 # generated native folders
 /ios
 /android
+
+# local files
+.env
+.env.*
+Thumbs.db
+
+# written deliverables go to Brightspace, not the repository
+docs/
